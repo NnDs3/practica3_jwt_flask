@@ -1,17 +1,52 @@
-INSTRUCCIONES PARA EJECUTAR EL PROYECTO
+INSTRUCCIONES DE EJECUCIÓN - PRÁCTICA 3 (API REST CON JWT)
 
-1. Base de Datos:
-   - Abrir XAMPP e iniciar los módulos Apache y MySQL.
+1. REQUISITOS PREVIOS
+   - Tener instalado Python 3.10 o superior.
+   - Tener instalado XAMPP (con Apache y MySQL corriendo).
+   - Tener Visual Studio Code (o cualquier editor de código).
+
+2. CONFIGURACIÓN DE LA BASE DE DATOS
    - Abrir phpMyAdmin (http://localhost/phpmyadmin).
-   - Crear una base de datos llamada "academico".
-   - Importar el archivo "academico.sql" incluido en esta entrega.
+   - Crear una base de datos llamada exactamente: academico1
+   - Seleccionar la base academico1, ir a la pestaña "Importar" y subir el archivo "academico1.sql" incluido en esta entrega.
+   - *Nota:* Si usas un puerto distinto al 3307 para MySQL, recuerda cambiarlo en el archivo .env y en db.py.
 
-2. Entorno Virtual y Dependencias:
-   - Abrir la terminal en la carpeta del proyecto.
+3. CONFIGURACIÓN DEL ENTORNO VIRTUAL Y VARIABLES
+   - Abrir una terminal en la carpeta del proyecto.
    - Crear el entorno virtual: python -m venv env
-   - Activar el entorno: .\env\Scripts\activate (Windows) o source env/bin/activate (Mac/Linux)
-   - Instalar las librerías: pip install -r requirements.txt
+   - Activar el entorno virtual:
+       * Windows: .\env\Scripts\activate
+       * Linux/Mac: source env/bin/activate
+   - Instalar las dependencias: pip install -r requirements.txt
+   - Crear un archivo llamado ".env" en la raíz del proyecto (ya que este archivo no se sube a GitHub por seguridad) con el siguiente contenido:
+   
+     JWT_SECRET=mi_clave_super_secreta_1234567890
+     DB_HOST=localhost
+     DB_PORT=3307
+     DB_USER=root
+     DB_PASSWORD=
+     DB_NAME=academico1
 
-3. Ejecutar la App:
-   - En la terminal, ejecutar: python app.py
-   - Abrir el navegador en: http://127.0.0.1:5000
+4. CREACIÓN DE USUARIOS DE PRUEBA
+   - Con el entorno virtual activado, ejecutar el script para crear los usuarios con contraseñas cifradas:
+     python crear_usuario.py
+   - Esto creará automáticamente al usuario "admin" y al usuario "editor".
+
+5. EJECUCIÓN DE LA API
+   - En la terminal, ejecutar:
+     python app.py
+   - La API estará corriendo en: http://127.0.0.1:5000
+
+6. USUARIOS DE PRUEBA (Para probar en Thunder Client o Postman)
+   - Administrador (Admin): 
+       * Username: admin
+       * Password: admin123
+   - Editor:
+       * Username: editor
+       * Password: editor123
+
+7. PRUEBAS RECOMENDADAS
+   - Hacer un POST a http://127.0.0.1:5000/api/login con las credenciales de admin para obtener el token.
+   - Usar el token en la pestaña "Auth -> Bearer Token" para hacer un POST a /api/estudiantes.
+   - Hacer login con el editor y probar un DELETE a /api/estudiantes/1 (debe dar error 403).
+   - Revisar la carpeta "capturas/" para ver las evidencias del funcionamiento.

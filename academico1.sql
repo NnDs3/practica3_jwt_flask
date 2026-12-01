@@ -3,7 +3,7 @@
 -- https://www.phpmyadmin.net/
 --
 -- Servidor: 127.0.0.1:3307
--- Tiempo de generación: 30-11-2026 a las 21:46:12
+-- Tiempo de generación: 01-12-2026 a las 02:07:10
 -- Versión del servidor: 10.4.32-MariaDB
 -- Versión de PHP: 8.2.12
 
@@ -18,7 +18,7 @@ SET time_zone = "+00:00";
 /*!40101 SET NAMES utf8mb4 */;
 
 --
--- Base de datos: `academico`
+-- Base de datos: `academico1`
 --
 
 -- --------------------------------------------------------
@@ -38,9 +38,8 @@ CREATE TABLE `carreras` (
 --
 
 INSERT INTO `carreras` (`id`, `nombre`, `descripcion`) VALUES
-(1, 'Informática', 'Carrera de sistemas y computación'),
-(2, 'Medicina', 'Carrera de ciencias de la salud'),
-(3, 'Derecho', 'Carrera de ciencias jurídicas');
+(1, 'Informática', 'Sistemas'),
+(2, 'Medicina', 'Salud');
 
 -- --------------------------------------------------------
 
@@ -61,21 +60,21 @@ CREATE TABLE `estudiantes` (
 --
 
 INSERT INTO `estudiantes` (`id`, `nombre`, `apellido`, `correo`, `carrera_id`) VALUES
-(47, 'Maria', 'Gomez', 'maria.gomez@ejemplo.com', 1),
-(48, 'Carlos', 'Lopez', 'carlos.lopez@ejemplo.com', 1),
-(49, 'Ana', 'Martinez', 'ana.martinez@ejemplo.com', 1),
-(50, 'Luis', 'Rodriguez', 'luis.rodriguez@ejemplo.com', 1),
-(51, 'Laura', 'Fernandez', 'laura.fernandez@ejemplo.com', 1),
-(52, 'Pedro', 'Garcia', 'pedro.garcia@ejemplo.com', 2),
-(53, 'Sofia', 'Diaz', 'sofia.diaz@ejemplo.com', 2),
-(54, 'Jorge', 'Sanchez', 'jorge.sanchez@ejemplo.com', 2),
-(55, 'Lucia', 'Romero', 'lucia.romero@ejemplo.com', 2),
-(56, 'Diego', 'Alvarez', 'diego.alvarez@ejemplo.com', 2),
-(57, 'Elena', 'Torres', 'elena.torres@ejemplo.com', 3),
-(58, 'Raul', 'Ruiz', 'raul.ruiz@ejemplo.com', 3),
-(59, 'Carmen', 'Ramirez', 'carmen.ramirez@ejemplo.com', 3),
-(60, 'Mario', 'Flores', 'mario.flores@ejemplo.com', 3),
-(61, 'juan', 'perez', 'juanperez@gmail.com', 3);
+(1, 'Juan', 'Perez', 'juan@ejemplo.com', 1),
+(2, 'Maria', 'Gomez', 'maria@ejemplo.com', 2);
+
+-- --------------------------------------------------------
+
+--
+-- Estructura de tabla para la tabla `usuarios`
+--
+
+CREATE TABLE `usuarios` (
+  `id` int(11) NOT NULL,
+  `username` varchar(50) NOT NULL,
+  `password_hash` varchar(255) NOT NULL,
+  `rol` enum('admin','editor') NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 --
 -- Índices para tablas volcadas
@@ -97,6 +96,13 @@ ALTER TABLE `estudiantes`
   ADD KEY `carrera_id` (`carrera_id`);
 
 --
+-- Indices de la tabla `usuarios`
+--
+ALTER TABLE `usuarios`
+  ADD PRIMARY KEY (`id`),
+  ADD UNIQUE KEY `username` (`username`);
+
+--
 -- AUTO_INCREMENT de las tablas volcadas
 --
 
@@ -104,13 +110,19 @@ ALTER TABLE `estudiantes`
 -- AUTO_INCREMENT de la tabla `carreras`
 --
 ALTER TABLE `carreras`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=14;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=3;
 
 --
 -- AUTO_INCREMENT de la tabla `estudiantes`
 --
 ALTER TABLE `estudiantes`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=67;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=3;
+
+--
+-- AUTO_INCREMENT de la tabla `usuarios`
+--
+ALTER TABLE `usuarios`
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
 
 --
 -- Restricciones para tablas volcadas

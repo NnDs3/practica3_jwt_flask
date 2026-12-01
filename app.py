@@ -1,154 +1,97 @@
-from flask import Flask, render_template, request, redirect, url_for, flash
-import db
+from flask import Flask, request, jsonify
+from flask_jwt_extended import JWTManager, create_access_token
+from werkzeug.security import check_password_hash
+from dotenv import load_dotenv
 import re
-import math
+import os
+import db
+from auth import rol_requerido
+
+load_dotenv()
 
 app = Flask(__name__)
-app.secret_key = 'super_secret_key'
 
-@app.route('/')
-def index():
-    return redirect(url_for('listar_carreras'))
+# Configuración de JWT
+app.config["JWT_SECRET_KEY"] = os.getenv("JWT_SECRET")
+app.config["JWT_ACCESS_TOKEN_EXPIRES"] = 1800 # 30 minutos
+jwt = JWTManager(app)
 
-# --- RUTAS CARRERAS ---
-@app.route('/carreras')
-def listar_carreras():
-    carreras = db.listar_carreras()
-    return render_template('carreras/lista.html', carreras=carreras)
+# --- RUTA LOGIN ---
+@app.route('/api/login', methods=['POST'])
+def login():
+    data = request.get_json()
+    if not data or not data.get('username') or not data.get('password'):
+        return jsonify({"msg": "Faltan credenciales"}), 400
 
-@app.route('/carreras/nueva', methods=['GET', 'POST'])
-def crear_carrera():
-    if request.method == 'POST':
-        nombre = request.form['nombre']
-        descripcion = request.form['descripcion']
-        
-        if not nombre:
-            flash('El nombre es obligatorio', 'danger')
-            return render_template('carreras/form.html')
-            
-        if db.crear_carrera(nombre, descripcion):
-            flash('Carrera creada con éxito', 'success')
-            return redirect(url_for('listar_carreras'))
-        else:
-            flash('Error: El nombre de la carrera ya está registrado.', 'danger')
-            return render_template('carreras/form.html')
-            
-    return render_template('carreras/form.html')
+    usuario = db.obtener_usuario(data['username'])
+    
+    if usuario and check_password_hash(usuario['password_hash'], data['password']):
+        token = create_access_token(
+            identity=usuario['username'], 
+            additional_claims={"rol": usuario['rol']}
+        )
+        return jsonify({"access_token": token}), 200
+    
+    return jsonify({"msg": "Usuario o contraseña incorrectos"}), 401
 
-@app.route('/carreras/<int:id>/editar', methods=['GET', 'POST'])
-def editar_carrera(id):
-    carrera = db.obtener_carrera(id)
-    if not carrera:
-        return render_template('404.html'), 404
-        
-    if request.method == 'POST':
-        nombre = request.form['nombre']
-        descripcion = request.form['descripcion']
-        
-        if db.editar_carrera(id, nombre, descripcion):
-            flash('Carrera actualizada exitosamente', 'success')
-            return redirect(url_for('listar_carreras'))
-        else:
-            flash('Error: Ya existe otra carrera con ese nombre.', 'danger')
-            return render_template('carreras/form.html', carrera=carrera)
-            
-    return render_template('carreras/form.html', carrera=carrera)
+# --- CRUD ESTUDIANTES ---
 
-@app.route('/carreras/<int:id>/eliminar', methods=['POST'])
-def eliminar_carrera(id):
-    exito, mensaje = db.eliminar_carrera(id)
-    if exito:
-        flash(mensaje, 'success')
-    else:
-        flash(mensaje, 'warning')
-    return redirect(url_for('listar_carreras'))
-
-@app.route('/carreras/<int:id>')
-def detalle_carrera(id):
-    carrera = db.obtener_carrera(id)
-    if not carrera:
-        return render_template('404.html'), 404
-    estudiantes, _ = db.listar_estudiantes(filtro_carrera=id, por_pagina=1000)
-    return render_template('carreras/detalle.html', carrera=carrera, estudiantes=estudiantes)
-
-# --- RUTAS ESTUDIANTES ---
-@app.route('/estudiantes')
+@app.route('/api/estudiantes', methods=['GET'])
 def listar_estudiantes():
-    buscar = request.args.get('buscar', '')
-    filtro = request.args.get('filtro', '')
-    pagina = int(request.args.get('pagina', 1))
-    
-    estudiantes, total = db.listar_estudiantes(buscar, filtro, pagina)
-    carreras = db.listar_carreras()
-    total_paginas = math.ceil(total / 5)
-    
-    return render_template('estudiantes/lista.html', 
-                           estudiantes=estudiantes, 
-                           carreras=carreras, 
-                           buscar=buscar, 
-                           filtro=filtro, 
-                           pagina=pagina, 
-                           total_paginas=total_paginas)
+    estudiantes = db.listar_estudiantes()
+    return jsonify(estudiantes), 200
 
-@app.route('/estudiantes/nuevo', methods=['GET', 'POST'])
+@app.route('/api/estudiantes', methods=['POST'])
+@rol_requerido(['admin', 'editor'])
 def crear_estudiante():
-    carreras = db.listar_carreras()
-    
-    if request.method == 'POST':
-        nombre = request.form['nombre']
-        apellido = request.form['apellido']
-        correo = request.form['correo']
-        carrera_id = request.form['carrera_id']
-        
-        if not re.match(r"[^@]+@[^@]+\.[^@]+", correo):
-            flash('Error: El formato del correo es inválido.', 'danger')
-            return render_template('estudiantes/form.html', carreras=carreras)
-            
-        if db.crear_estudiante(nombre, apellido, correo, carrera_id):
-            flash('Estudiante creado exitosamente', 'success')
-            return redirect(url_for('listar_estudiantes'))
-        else:
-            flash('Error: El correo ya está registrado en el sistema.', 'danger')
-            return render_template('estudiantes/form.html', carreras=carreras)
- 
-    return render_template('estudiantes/form.html', carreras=carreras)
+    data = request.get_json()
+    nombre = data.get('nombre')
+    apellido = data.get('apellido')
+    correo = data.get('correo')
+    carrera_id = data.get('carrera_id')
 
-@app.route('/estudiantes/<int:id>/editar', methods=['GET', 'POST'])
+    if not nombre or not apellido or not correo or not carrera_id:
+        return jsonify({"msg": "Todos los campos son obligatorios"}), 400
+    if not re.match(r"[^@]+@[^@]+\.[^@]+", correo):
+        return jsonify({"msg": "Formato de correo inválido"}), 400
+
+    if db.crear_estudiante(nombre, apellido, correo, carrera_id):
+        return jsonify({"msg": "Estudiante creado exitosamente"}), 201
+    else:
+        return jsonify({"msg": "Error: El correo ya existe o la carrera no es válida"}), 409
+
+@app.route('/api/estudiantes/<int:id>', methods=['PUT'])
+@rol_requerido(['admin', 'editor'])
 def editar_estudiante(id):
     estudiante = db.obtener_estudiante(id)
-    carreras = db.listar_carreras()
-    
     if not estudiante:
-        return render_template('404.html'), 404
-        
-    if request.method == 'POST':
-        nombre = request.form['nombre']
-        apellido = request.form['apellido']
-        correo = request.form['correo']
-        carrera_id = request.form['carrera_id']
-        
-        if not re.match(r"[^@]+@[^@]+\.[^@]+", correo):
-            flash('Error: El formato del correo es inválido.', 'danger')
-            return render_template('estudiantes/form.html', estudiante=estudiante, carreras=carreras)
-            
-        if db.editar_estudiante(id, nombre, apellido, correo, carrera_id):
-            flash('Estudiante actualizado exitosamente', 'success')
-            # Mantiene la página actual al redirigir
-            pagina_actual = request.args.get('pagina', 1)
-            return redirect(url_for('listar_estudiantes', pagina=pagina_actual))
-        else:
-            flash('Error: El correo ya le pertenece a otro estudiante.', 'danger')
-            return render_template('estudiantes/form.html', estudiante=estudiante, carreras=carreras)
-            
-    return render_template('estudiantes/form.html', estudiante=estudiante, carreras=carreras)
+        return jsonify({"msg": "Estudiante no encontrado"}), 404
 
-@app.route('/estudiantes/<int:id>/eliminar', methods=['POST'])
-def eliminar_estudiante(id):
-    if db.eliminar_estudiante(id):
-        flash('Estudiante eliminado', 'success')
+    data = request.get_json()
+    nombre = data.get('nombre', estudiante['nombre'])
+    apellido = data.get('apellido', estudiante['apellido'])
+    correo = data.get('correo', estudiante['correo'])
+    carrera_id = data.get('carrera_id', estudiante['carrera_id'])
+
+    if not re.match(r"[^@]+@[^@]+\.[^@]+", correo):
+        return jsonify({"msg": "Formato de correo inválido"}), 400
+
+    if db.editar_estudiante(id, nombre, apellido, correo, carrera_id):
+        return jsonify({"msg": "Estudiante actualizado"}), 200
     else:
-        flash('Error al eliminar', 'danger')
-    return redirect(url_for('listar_estudiantes'))
+        return jsonify({"msg": "Error al actualizar (posible correo duplicado)"}), 409
+
+@app.route('/api/estudiantes/<int:id>', methods=['DELETE'])
+@rol_requerido(['admin'])
+def eliminar_estudiante(id):
+    estudiante = db.obtener_estudiante(id)
+    if not estudiante:
+        return jsonify({"msg": "Estudiante no encontrado"}), 404
+
+    if db.eliminar_estudiante(id):
+        return jsonify({"msg": "Estudiante eliminado"}), 200
+    else:
+        return jsonify({"msg": "Error al eliminar"}), 500
 
 if __name__ == '__main__':
     app.run(debug=True)

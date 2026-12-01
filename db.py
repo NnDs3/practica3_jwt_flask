@@ -1,154 +1,101 @@
-from flask import Flask, render_template, request, redirect, url_for, flash
-import db
-import re
-import math
+import mysql.connector
+from mysql.connector import Error
+import os
 
-app = Flask(__name__)
-app.secret_key = 'super_secret_key'
+def get_connection():
+    try:
+        return mysql.connector.connect(
+            host=os.getenv("DB_HOST"),
+            port=os.getenv("DB_PORT"),
+            user=os.getenv("DB_USER"),
+            password=os.getenv("DB_PASSWORD"),
+            database=os.getenv("DB_NAME")
+        )
+    except Error as e:
+        print(f"Error de conexión: {e}")
+        return None
 
-@app.route('/')
-def index():
-    return redirect(url_for('listar_carreras'))
-
-# --- RUTAS CARRERAS ---
-@app.route('/carreras')
-def listar_carreras():
-    carreras = db.listar_carreras()
-    return render_template('carreras/lista.html', carreras=carreras)
-
-@app.route('/carreras/nueva', methods=['GET', 'POST'])
-def crear_carrera():
-    if request.method == 'POST':
-        nombre = request.form['nombre']
-        descripcion = request.form['descripcion']
-        
-        if not nombre:
-            flash('El nombre es obligatorio', 'danger')
-            return render_template('carreras/form.html')
-            
-        if db.crear_carrera(nombre, descripcion):
-            flash('Carrera creada con éxito', 'success')
-            return redirect(url_for('listar_carreras'))
-        else:
-            flash('Error: El nombre de la carrera ya está registrado.', 'danger')
-            return render_template('carreras/form.html')
-            
-    return render_template('carreras/form.html')
-
-@app.route('/carreras/<int:id>/editar', methods=['GET', 'POST'])
-def editar_carrera(id):
-    carrera = db.obtener_carrera(id)
-    if not carrera:
-        return render_template('404.html'), 404
-        
-    if request.method == 'POST':
-        nombre = request.form['nombre']
-        descripcion = request.form['descripcion']
-        
-        if db.editar_carrera(id, nombre, descripcion):
-            flash('Carrera actualizada exitosamente', 'success')
-            return redirect(url_for('listar_carreras'))
-        else:
-            flash('Error: Ya existe otra carrera con ese nombre.', 'danger')
-            return render_template('carreras/form.html', carrera=carrera)
-            
-    return render_template('carreras/form.html', carrera=carrera)
-
-@app.route('/carreras/<int:id>/eliminar', methods=['POST'])
-def eliminar_carrera(id):
-    exito, mensaje = db.eliminar_carrera(id)
-    if exito:
-        flash(mensaje, 'success')
-    else:
-        flash(mensaje, 'warning')
-    return redirect(url_for('listar_carreras'))
-
-@app.route('/carreras/<int:id>')
-def detalle_carrera(id):
-    carrera = db.obtener_carrera(id)
-    if not carrera:
-        return render_template('404.html'), 404
-    estudiantes, _ = db.listar_estudiantes(filtro_carrera=id, por_pagina=1000)
-    return render_template('carreras/detalle.html', carrera=carrera, estudiantes=estudiantes)
-
-# --- RUTAS ESTUDIANTES ---
-@app.route('/estudiantes')
+# --- CRUD ESTUDIANTES ---
 def listar_estudiantes():
-    buscar = request.args.get('buscar', '')
-    filtro = request.args.get('filtro', '')
-    pagina = int(request.args.get('pagina', 1))
-    
-    estudiantes, total = db.listar_estudiantes(buscar, filtro, pagina)
-    carreras = db.listar_carreras()
-    total_paginas = math.ceil(total / 5)
-    
-    return render_template('estudiantes/lista.html', 
-                           estudiantes=estudiantes, 
-                           carreras=carreras, 
-                           buscar=buscar, 
-                           filtro=filtro, 
-                           pagina=pagina, 
-                           total_paginas=total_paginas)
+    conn = get_connection()
+    cursor = conn.cursor(dictionary=True)
+    cursor.execute("""
+        SELECT e.*, c.nombre as carrera_nombre 
+        FROM estudiantes e 
+        JOIN carreras c ON e.carrera_id = c.id
+    """)
+    res = cursor.fetchall()
+    conn.close()
+    return res
 
-@app.route('/estudiantes/nuevo', methods=['GET', 'POST'])
-def crear_estudiante():
-    carreras = db.listar_carreras()
-    
-    if request.method == 'POST':
-        nombre = request.form['nombre']
-        apellido = request.form['apellido']
-        correo = request.form['correo']
-        carrera_id = request.form['carrera_id']
-        
-        if not re.match(r"[^@]+@[^@]+\.[^@]+", correo):
-            flash('Error: El formato del correo es inválido.', 'danger')
-            return render_template('estudiantes/form.html', carreras=carreras)
-            
-        if db.crear_estudiante(nombre, apellido, correo, carrera_id):
-            flash('Estudiante creado exitosamente', 'success')
-            return redirect(url_for('listar_estudiantes'))
-        else:
-            flash('Error: El correo ya está registrado en el sistema.', 'danger')
-            return render_template('estudiantes/form.html', carreras=carreras)
- 
-    return render_template('estudiantes/form.html', carreras=carreras)
+def obtener_estudiante(id):
+    conn = get_connection()
+    cursor = conn.cursor(dictionary=True)
+    cursor.execute("SELECT * FROM estudiantes WHERE id = %s", (id,))
+    res = cursor.fetchone()
+    conn.close()
+    return res
 
-@app.route('/estudiantes/<int:id>/editar', methods=['GET', 'POST'])
-def editar_estudiante(id):
-    estudiante = db.obtener_estudiante(id)
-    carreras = db.listar_carreras()
-    
-    if not estudiante:
-        return render_template('404.html'), 404
-        
-    if request.method == 'POST':
-        nombre = request.form['nombre']
-        apellido = request.form['apellido']
-        correo = request.form['correo']
-        carrera_id = request.form['carrera_id']
-        
-        if not re.match(r"[^@]+@[^@]+\.[^@]+", correo):
-            flash('Error: El formato del correo es inválido.', 'danger')
-            return render_template('estudiantes/form.html', estudiante=estudiante, carreras=carreras)
-            
-        if db.editar_estudiante(id, nombre, apellido, correo, carrera_id):
-            flash('Estudiante actualizado exitosamente', 'success')
-            # Mantiene la página actual al redirigir
-            pagina_actual = request.args.get('pagina', 1)
-            return redirect(url_for('listar_estudiantes', pagina=pagina_actual))
-        else:
-            flash('Error: El correo ya le pertenece a otro estudiante.', 'danger')
-            return render_template('estudiantes/form.html', estudiante=estudiante, carreras=carreras)
-            
-    return render_template('estudiantes/form.html', estudiante=estudiante, carreras=carreras)
+def crear_estudiante(nombre, apellido, correo, carrera_id):
+    conn = get_connection()
+    try:
+        cursor = conn.cursor()
+        cursor.execute("INSERT INTO estudiantes (nombre, apellido, correo, carrera_id) VALUES (%s, %s, %s, %s)", 
+                       (nombre, apellido, correo, carrera_id))
+        conn.commit()
+        return True
+    except Error:
+        conn.rollback()
+        return False
+    finally:
+        conn.close()
 
-@app.route('/estudiantes/<int:id>/eliminar', methods=['POST'])
+def editar_estudiante(id, nombre, apellido, correo, carrera_id):
+    conn = get_connection()
+    try:
+        cursor = conn.cursor()
+        cursor.execute("UPDATE estudiantes SET nombre=%s, apellido=%s, correo=%s, carrera_id=%s WHERE id=%s", 
+                       (nombre, apellido, correo, carrera_id, id))
+        conn.commit()
+        return True
+    except Error:
+        conn.rollback()
+        return False
+    finally:
+        conn.close()
+
 def eliminar_estudiante(id):
-    if db.eliminar_estudiante(id):
-        flash('Estudiante eliminado', 'success')
-    else:
-        flash('Error al eliminar', 'danger')
-    return redirect(url_for('listar_estudiantes'))
+    conn = get_connection()
+    try:
+        cursor = conn.cursor()
+        cursor.execute("DELETE FROM estudiantes WHERE id=%s", (id,))
+        conn.commit()
+        return True
+    except Error:
+        conn.rollback()
+        return False
+    finally:
+        conn.close()
 
-if __name__ == '__main__':
-    app.run(debug=True)
+# --- USUARIOS ---
+def obtener_usuario(username):
+    conn = get_connection()
+    cursor = conn.cursor(dictionary=True)
+    cursor.execute("SELECT * FROM usuarios WHERE username = %s", (username,))
+    res = cursor.fetchone()
+    conn.close()
+    return res
+
+def crear_usuario_db(username, password_hash, rol):
+    conn = get_connection()
+    try:
+        cursor = conn.cursor()
+        cursor.execute("INSERT INTO usuarios (username, password_hash, rol) VALUES (%s, %s, %s)", 
+                       (username, password_hash, rol))
+        conn.commit()
+        return True
+    except Error:
+        conn.rollback()
+        return False
+    finally:
+        conn.close()
